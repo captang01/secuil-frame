@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3C2D20"/>
+      <stop offset="55%" stop-color="#1E1813"/>
+      <stop offset="100%" stop-color="#0F0D0B"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="70%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#E7C28D" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#9E7342" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#0F0D0B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#bg)"/>
+  <rect width="800" height="1000" fill="url(#sun)"/>
+  <!-- Minimalist silhouette portrait bust framed in warm key light -->
+  <path d="M160 1000C170 760 270 675 400 675C530 675 630 760 640 1000Z" fill="#171310"/>
+  <path d="M352 575C352 630 340 670 330 695H470C460 670 448 630 448 575Z" fill="#231B14"/>
+  <ellipse cx="400" cy="445" rx="112" ry="145" fill="#2A2018"/>
+  <!-- Rim light edge -->
+  <path d="M400 300C468 300 512 365 512 445C512 522 465 590 400 590" fill="none" stroke="#E7C28D" stroke-opacity="0.58" stroke-width="5" stroke-linecap="round"/>
+  <path d="M515 705C582 745 628 845 638 1000" fill="none" stroke="#D6B27E" stroke-opacity="0.34" stroke-width="4"/>
+  <g stroke="rgba(245,241,234,0.12)" stroke-width="1.2" fill="none">
+    <line x1="266" y1="60" x2="266" y2="940"/>
+    <line x1="534" y1="60" x2="534" y2="940"/>
+    <line x1="60" y1="333" x2="740" y2="333"/>
+    <line x1="60" y1="666" x2="740" y2="666"/>
+  </g>
+</svg>

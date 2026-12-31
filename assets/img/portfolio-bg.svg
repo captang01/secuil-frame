@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D9D0C1"/>
+      <stop offset="68%" stop-color="#B9AC98"/>
+      <stop offset="100%" stop-color="#9A8C78"/>
+    </linearGradient>
+    <radialGradient id="archLight" cx="50%" cy="32%" r="56%">
+      <stop offset="0%" stop-color="#F8F3EA" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#B9AC98" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vase" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#221C16"/>
+      <stop offset="38%" stop-color="#5B4938"/>
+      <stop offset="65%" stop-color="#352B21"/>
+      <stop offset="100%" stop-color="#19140F"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#bg)"/>
+  <rect width="800" height="1000" fill="url(#archLight)"/>
+  <path d="M160 760V380C160 220 265 130 400 130C535 130 640 220 640 380V760Z" fill="#EFE8DA" stroke="rgba(24,20,16,0.12)" stroke-width="1.5"/>
+  <rect x="0" y="760" width="800" height="240" fill="#CFC4B2"/>
+  <line x1="0" y1="760" x2="800" y2="760" stroke="rgba(24,20,16,0.12)" stroke-width="1.5"/>
+  <!-- Natural soft contact shadow -->
+  <ellipse cx="430" cy="792" rx="165" ry="26" fill="#3B3126" fill-opacity="0.22"/>
+  <!-- Sculptural ceramic vase composite -->
+  <path d="M352 405H448L438 485C496 525 516 610 500 715C492 758 460 790 400 790C340 790 308 758 300 715C284 610 304 525 362 485Z" fill="url(#vase)"/>
+  <ellipse cx="400" cy="405" rx="48" ry="10" fill="#47382A" stroke="rgba(246,243,236,0.35)" stroke-width="1.5"/>
+  <!-- Subtle botanical branch lines -->
+  <path d="M402 405C398 330 430 275 478 215" fill="none" stroke="#362B20" stroke-width="3" stroke-linecap="round"/>
+  <path d="M406 340C375 290 342 260 318 228" fill="none" stroke="#362B20" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="452" cy="252" rx="22" ry="9" transform="rotate(-38 452 252)" fill="#7A6B57"/>
+  <ellipse cx="472" cy="222" rx="18" ry="8" transform="rotate(-24 472 222)" fill="#625543"/>
+  <ellipse cx="348" cy="262" rx="20" ry="8" transform="rotate(34 348 262)" fill="#7A6B57"/>
+  <polygon points="0,120 340,0 600,0 0,390" fill="#FFFFFF" fill-opacity="0.16"/>
+</svg>

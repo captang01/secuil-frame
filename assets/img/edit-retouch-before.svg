@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky_before" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6D747A"/>
+      <stop offset="64%" stop-color="#4F565C"/>
+      <stop offset="100%" stop-color="#2A2E31"/>
+    </linearGradient>
+    <radialGradient id="orb_before" cx="70%" cy="36%" r="44%">
+      <stop offset="0%" stop-color="#A8B0B5" stop-opacity="0.28"/>
+      <stop offset="56%" stop-color="#6D747A" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#4F565C" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="750" fill="url(#sky_before)"/>
+  <rect width="1200" height="750" fill="url(#orb_before)"/>
+  <path d="M0 490 Q 220 420 470 465 T 920 430 T 1200 470 V 750 H 0 Z" fill="#3E4347"/>
+  <path d="M0 590 Q 320 535 640 580 T 1200 560 V 750 H 0 Z" fill="#2A2E31"/>
+  <!-- Connected portrait bust silhouette with neck -->
+  <path d="M295 750C310 595 385 520 458 504L462 452H528L532 504C605 520 680 595 695 750Z" fill="#2A2E31"/>
+  <ellipse cx="495" cy="368" rx="80" ry="102" fill="#2A2E31"/>
+  <path d="M510 268C554 276 575 322 575 368C575 414 552 452 522 466" fill="none" stroke="#A8B0B5" stroke-opacity="0.28" stroke-width="5" stroke-linecap="round"/>
+  <path d="M532 506C600 526 672 598 690 750" fill="none" stroke="#A8B0B5" stroke-opacity="0.28" stroke-width="3.5"/>
+  <circle cx="725" cy="495" r="18" fill="#9AA2A8" fill-opacity="0.55"/><circle cx="805" cy="548" r="12" fill="#9AA2A8" fill-opacity="0.45"/>
+  <rect x="64" y="64" width="1072" height="622" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+</svg>

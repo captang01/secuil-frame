@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+  <defs>
+    <radialGradient id="spot" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#352B21"/>
+      <stop offset="58%" stop-color="#171411"/>
+      <stop offset="100%" stop-color="#0B0A09"/>
+    </radialGradient>
+    <linearGradient id="pedestal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#191613"/>
+      <stop offset="50%" stop-color="#2D261F"/>
+      <stop offset="100%" stop-color="#14110F"/>
+    </linearGradient>
+    <linearGradient id="bottle" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2B2118"/>
+      <stop offset="32%" stop-color="#8B6842"/>
+      <stop offset="55%" stop-color="#4A3725"/>
+      <stop offset="100%" stop-color="#1C1510"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#spot)"/>
+  <!-- Minimalist studio plinth -->
+  <ellipse cx="400" cy="740" rx="230" ry="42" fill="#0B0908" fill-opacity="0.72"/>
+  <rect x="200" y="715" width="400" height="185" fill="url(#pedestal)"/>
+  <ellipse cx="400" cy="715" rx="200" ry="34" fill="#322A22" stroke="rgba(214,178,126,0.22)" stroke-width="1"/>
+  <!-- Architectural studio bottle silhouette -->
+  <ellipse cx="400" cy="698" rx="92" ry="18" fill="#0C0A08" fill-opacity="0.7"/>
+  <rect x="315" y="425" width="170" height="270" rx="18" fill="url(#bottle)" stroke="rgba(214,178,126,0.4)" stroke-width="1.5"/>
+  <rect x="366" y="340" width="68" height="88" rx="4" fill="#181411" stroke="rgba(214,178,126,0.28)" stroke-width="1"/>
+  <rect x="358" y="302" width="84" height="44" rx="6" fill="#2A241E" stroke="rgba(245,241,234,0.16)" stroke-width="1"/>
+  <rect x="336" y="510" width="128" height="118" rx="3" fill="#F5F1EA"/>
+  <line x1="358" y1="548" x2="442" y2="548" stroke="#181410" stroke-width="2.5"/>
+  <line x1="358" y1="566" x2="420" y2="566" stroke="#8A6132" stroke-width="1.8"/>
+  <line x1="358" y1="598" x2="404" y2="598" stroke="#7A7065" stroke-width="1.5"/>
+  <!-- Specular glass rim highlights -->
+  <rect x="334" y="446" width="10" height="228" rx="5" fill="#F5E6CE" fill-opacity="0.22"/>
+  <rect x="462" y="456" width="4" height="205" rx="2" fill="#D6B27E" fill-opacity="0.34"/>
+</svg>
