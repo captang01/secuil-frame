@@ -22,11 +22,11 @@ date_default_timezone_set('Asia/Jakarta');
  * Jangan gunakan localhost atau 127.0.0.1 di InfinityFree!
  * =====================================================================
  */
-$dbHost = 'GANTI_MYSQL_HOSTNAME';      // contoh: sql123.infinityfree.com
+$dbHost = 'sql106.infinityfree.com';      // contoh: sql123.infinityfree.com
 $dbPort = '3306';
-$dbName = 'GANTI_NAMA_DATABASE';       // contoh: if0_12345678_secuilframe
-$dbUser = 'GANTI_MYSQL_USERNAME';      // contoh: if0_12345678
-$dbPass = 'GANTI_PASSWORD_HOSTING';    // password akun hosting / vPanel
+$dbName = 'if0_42524749_secuilframe';       // contoh: if0_12345678_secuilframe
+$dbUser = 'if0_42524749';      // contoh: if0_12345678
+$dbPass = '2XI9zeziVJNu';    // password akun hosting / vPanel
 
 // Maksimal ukuran upload gambar (InfinityFree membatasi ukuran file per upload)
 define('MAX_UPLOAD_BYTES', 4 * 1024 * 1024); // 4 MB
