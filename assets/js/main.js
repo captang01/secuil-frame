@@ -3,14 +3,53 @@
 
   var data = window.SF_DATA || { packages: [], lightbox: [], comparisons: [] };
   var root = document.documentElement;
+  var body = document.body;
   var header = document.getElementById('siteHeader');
   var menuToggle = document.getElementById('menuToggle');
   var navLinks = document.getElementById('navLinks');
   var themeToggle = document.getElementById('themeToggle');
+  var backToTop = document.getElementById('backToTop');
+  var bttCircle = backToTop ? backToTop.querySelector('.btt-progress circle') : null;
+  var bttCircumference = 2 * Math.PI * 22;
+
+  var mqHover = window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)') : null;
+  var mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 760px)') : null;
+
+  var canHover = Boolean(mqHover && mqHover.matches);
+  var prefersReducedMotion = Boolean(mqReduced && mqReduced.matches);
+
+  var lenis = null;
+  var lenisRafId = 0;
 
   function formatRupiah(amount) {
     var num = Math.max(0, Number(amount) || 0);
     return 'Rp' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function getScrollY() {
+    return window.scrollY || window.pageYOffset || root.scrollTop || 0;
+  }
+
+  function anyModalOpen() {
+    return Boolean(document.querySelector('.modal:not([hidden])'));
+  }
+
+  function syncLenisLock() {
+    if (!lenis) return;
+    var menuOpen = Boolean(navLinks && navLinks.classList.contains('is-open'));
+    if (anyModalOpen() || menuOpen) {
+      lenis.stop();
+    } else {
+      lenis.start();
+    }
+  }
+
+  function syncLenisLayout() {
+    if (lenis && typeof lenis.resize === 'function') {
+      lenis.resize();
+    }
+    syncBackToTop(getScrollY());
   }
 
   // 1. Theme toggle (Light / Dark)
@@ -22,34 +61,249 @@
     });
   }
 
-  // 2. Sticky scrolled header separation
-  function syncHeader() {
+  // 2. Sticky scrolled header + Back to Top progress ring
+  function syncHeader(scrollY) {
     if (!header) return;
+    var y = typeof scrollY === 'number' ? scrollY : getScrollY();
     var menuOpen = navLinks && navLinks.classList.contains('is-open');
-    header.classList.toggle('is-scrolled', window.scrollY > 36 || Boolean(menuOpen));
+    header.classList.toggle('is-scrolled', y > 36 || Boolean(menuOpen));
   }
-  window.addEventListener('scroll', syncHeader, { passive: true });
-  syncHeader();
 
-  // 3. Mobile navigation drawer
+  function syncBackToTop(scrollY) {
+    if (!backToTop) return;
+    var y = typeof scrollY === 'number' ? scrollY : getScrollY();
+    var visible = y > 400;
+    backToTop.classList.toggle('is-visible', visible);
+    backToTop.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    backToTop.setAttribute('tabindex', visible ? '0' : '-1');
+
+    if (bttCircle) {
+      var maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
+      var progress = maxScroll > 0 ? Math.min(1, Math.max(0, y / maxScroll)) : 0;
+      bttCircle.style.strokeDashoffset = (bttCircumference * (1 - progress)).toFixed(2);
+    }
+  }
+
+  function syncScrollUI(scrollY) {
+    syncHeader(scrollY);
+    syncBackToTop(scrollY);
+  }
+
+  // 3. Dropdown Menu (Info)
+  var dropdowns = Array.prototype.slice.call(document.querySelectorAll('[data-dropdown]'));
+
+  function setDropdownOpen(dd, open) {
+    if (!dd) return;
+    var toggle = dd.querySelector('.nav-dropdown-toggle');
+    dd.classList.toggle('is-open', open);
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function closeAllDropdowns(except) {
+    dropdowns.forEach(function (dd) {
+      if (dd !== except) setDropdownOpen(dd, false);
+    });
+  }
+
+  dropdowns.forEach(function (dd) {
+    var toggle = dd.querySelector('.nav-dropdown-toggle');
+    if (toggle) {
+      toggle.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var nextOpen = !dd.classList.contains('is-open');
+        closeAllDropdowns(dd);
+        setDropdownOpen(dd, nextOpen);
+      });
+    }
+
+    dd.addEventListener('focusout', function (ev) {
+      if (mqMobile && mqMobile.matches) return;
+      if (!dd.contains(ev.relatedTarget)) {
+        setDropdownOpen(dd, false);
+      }
+    });
+  });
+
+  document.addEventListener('click', function (ev) {
+    if (!dropdowns.length) return;
+    var clickedInside = dropdowns.some(function (dd) { return dd.contains(ev.target); });
+    if (!clickedInside) closeAllDropdowns(null);
+  });
+
+  // 4. Mobile navigation drawer
+  function setMenuOpen(open) {
+    if (!menuToggle || !navLinks) return;
+    menuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    navLinks.classList.toggle('is-open', open);
+    if (!open) closeAllDropdowns(null);
+    syncHeader(getScrollY());
+    syncLenisLock();
+  }
+
   if (menuToggle && navLinks) {
     menuToggle.addEventListener('click', function () {
       var expanded = menuToggle.getAttribute('aria-expanded') === 'true';
-      menuToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-      navLinks.classList.toggle('is-open', !expanded);
-      syncHeader();
+      setMenuOpen(!expanded);
     });
 
     navLinks.querySelectorAll('a').forEach(function (link) {
       link.addEventListener('click', function () {
-        menuToggle.setAttribute('aria-expanded', 'false');
-        navLinks.classList.remove('is-open');
-        syncHeader();
+        closeAllDropdowns(null);
+        if (navLinks.classList.contains('is-open')) {
+          setMenuOpen(false);
+        }
       });
+    });
+
+    window.addEventListener('resize', function () {
+      if (mqMobile && !mqMobile.matches && navLinks.classList.contains('is-open')) {
+        setMenuOpen(false);
+      }
+      syncLenisLayout();
+    }, { passive: true });
+  }
+
+  // 5. Smooth Scrolling (Lenis via CDN + fallback native)
+  if (typeof window.Lenis === 'function' && !prefersReducedMotion) {
+    lenis = new window.Lenis({
+      duration: 1.05,
+      easing: function (t) {
+        return Math.min(1, 1.001 - Math.pow(2, -10 * t));
+      },
+      smoothWheel: true,
+      touchMultiplier: 1.2
+    });
+
+    lenis.on('scroll', function (ev) {
+      syncScrollUI(ev && typeof ev.scroll === 'number' ? ev.scroll : getScrollY());
+    });
+
+    function runLenisRaf(time) {
+      lenis.raf(time);
+      lenisRafId = window.requestAnimationFrame(runLenisRaf);
+    }
+    lenisRafId = window.requestAnimationFrame(runLenisRaf);
+  } else {
+    window.addEventListener('scroll', function () {
+      syncScrollUI(getScrollY());
+    }, { passive: true });
+  }
+
+  syncScrollUI(getScrollY());
+
+  // Anchor navigation terhubung ke Lenis dengan offset sticky header
+  document.addEventListener('click', function (ev) {
+    var link = ev.target && ev.target.closest ? ev.target.closest('a[href^="#"]') : null;
+    if (!link) return;
+    var href = link.getAttribute('href');
+    if (!href || href === '#' || href.length < 2) return;
+    var target = document.getElementById(href.slice(1));
+    if (!target) return;
+
+    ev.preventDefault();
+    if (lenis) {
+      syncLenisLayout();
+      lenis.scrollTo(href === '#beranda' ? 0 : target, {
+        offset: href === '#beranda' ? 0 : -72,
+        duration: 1.0
+      });
+    } else {
+      target.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start'
+      });
+    }
+    if (window.history && window.history.pushState) {
+      try { window.history.pushState(null, '', href); } catch (err) {}
+    }
+  });
+
+  if (backToTop) {
+    backToTop.addEventListener('click', function () {
+      if (lenis) {
+        lenis.scrollTo(0, { duration: 1.0 });
+      } else {
+        window.scrollTo({
+          top: 0,
+          behavior: prefersReducedMotion ? 'auto' : 'smooth'
+        });
+      }
     });
   }
 
-  // 4. Portfolio segmented filter
+  window.addEventListener('load', syncLenisLayout);
+
+  // 6. Scroll Reveal (progressive enhancement + aman terhadap filter tab)
+  var revealObserver = null;
+
+  function markRevealed(el) {
+    if (!el) return;
+    el.style.setProperty('--reveal-delay', '0ms');
+    el.classList.add('is-visible');
+    el.classList.add('is-revealed');
+    if (revealObserver) revealObserver.unobserve(el);
+  }
+
+  function revealVisibleCards(cards) {
+    if (!cards || !cards.length) return;
+    cards.forEach(function (card) {
+      if (!card.hidden && card.hasAttribute('data-sf-reveal')) {
+        markRevealed(card);
+      }
+    });
+  }
+
+  if ('IntersectionObserver' in window && !prefersReducedMotion) {
+    var revealGroups = [
+      { selector: '.section-head', stagger: 0 },
+      { selector: '.service-item', stagger: 65, mod: 6 },
+      { selector: '.portfolio-card', stagger: 70, mod: 3 },
+      { selector: '.compare-block', stagger: 0 },
+      { selector: '.package-card', stagger: 75, mod: 3 },
+      { selector: '.about-copy', stagger: 0 },
+      { selector: '.steps-list li', stagger: 80, mod: 4 },
+      { selector: '.testimonial-card', stagger: 75, mod: 3 },
+      { selector: '.track-copy, .track-panel', stagger: 90, mod: 2 }
+    ];
+
+    var revealTargets = [];
+    revealGroups.forEach(function (group) {
+      var els = document.querySelectorAll(group.selector);
+      els.forEach(function (el, idx) {
+        el.setAttribute('data-sf-reveal', '1');
+        var delay = group.stagger ? ((group.mod ? idx % group.mod : idx) * group.stagger) : 0;
+        el.style.setProperty('--reveal-delay', delay + 'ms');
+        el.setAttribute('data-sf-delay', String(delay));
+        revealTargets.push(el);
+      });
+    });
+
+    if (revealTargets.length) {
+      root.classList.add('sf-anim-ready');
+      revealObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var el = entry.target;
+          var delay = Number(el.getAttribute('data-sf-delay') || 0);
+          el.classList.add('is-visible');
+          revealObserver.unobserve(el);
+          window.setTimeout(function () {
+            el.classList.add('is-revealed');
+            el.style.setProperty('--reveal-delay', '0ms');
+          }, delay + 620);
+        });
+      }, {
+        rootMargin: '0px 0px -8% 0px',
+        threshold: 0.08
+      });
+
+      revealTargets.forEach(function (el) {
+        revealObserver.observe(el);
+      });
+    }
+  }
+
+  // 7. Portfolio segmented filter
   var portFilter = document.getElementById('portfolioFilter');
   var portCards = document.querySelectorAll('.portfolio-card');
   if (portFilter) {
@@ -66,10 +320,12 @@
         var match = filter === 'all' || card.getAttribute('data-type') === filter;
         card.hidden = !match;
       });
+      revealVisibleCards(portCards);
+      syncLenisLayout();
     });
   }
 
-  // 5. Packages segmented filter + link jump from Services
+  // 8. Packages segmented filter + link jump from Services
   var pkgFilter = document.getElementById('packageFilter');
   var pkgCards = document.querySelectorAll('.package-card');
 
@@ -84,6 +340,8 @@
       var match = filter === 'all' || card.getAttribute('data-pkg-type') === filter;
       card.hidden = !match;
     });
+    revealVisibleCards(pkgCards);
+    syncLenisLayout();
   }
 
   if (pkgFilter) {
@@ -100,7 +358,210 @@
     });
   });
 
-  // 6. Interactive Before / After comparison slider
+  // 9. Spotlight Card (desktop mouse)
+  if (canHover) {
+    var spotlightCards = document.querySelectorAll('.service-item, .package-card, .testimonial-card');
+    spotlightCards.forEach(function (card) {
+      var rafId = 0;
+      var lastEv = null;
+      card.addEventListener('pointermove', function (ev) {
+        if (ev.pointerType !== 'mouse') return;
+        lastEv = ev;
+        if (rafId) return;
+        rafId = window.requestAnimationFrame(function () {
+          rafId = 0;
+          if (!lastEv) return;
+          var rect = card.getBoundingClientRect();
+          card.style.setProperty('--mx', (lastEv.clientX - rect.left).toFixed(1) + 'px');
+          card.style.setProperty('--my', (lastEv.clientY - rect.top).toFixed(1) + 'px');
+        });
+      }, { passive: true });
+    });
+  }
+
+  // 10. Tilt Card (hanya paket unggulan agar harga tetap nyaman dibaca)
+  if (canHover && !prefersReducedMotion) {
+    var tiltCards = document.querySelectorAll('.package-card.is-featured');
+    tiltCards.forEach(function (card) {
+      var rafId = 0;
+      var lastEv = null;
+      var maxTilt = 4.5;
+
+      function resetTilt() {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        card.classList.remove('is-tilting');
+        card.style.setProperty('--tilt-x', '0deg');
+        card.style.setProperty('--tilt-y', '0deg');
+      }
+
+      card.addEventListener('pointermove', function (ev) {
+        if (ev.pointerType !== 'mouse') return;
+        lastEv = ev;
+        card.classList.add('is-tilting');
+        if (rafId) return;
+        rafId = window.requestAnimationFrame(function () {
+          rafId = 0;
+          if (!lastEv) return;
+          var rect = card.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          var normX = Math.max(-1, Math.min(1, (lastEv.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)));
+          var normY = Math.max(-1, Math.min(1, (lastEv.clientY - (rect.top + rect.height / 2)) / (rect.height / 2)));
+          card.style.setProperty('--tilt-x', (-normY * maxTilt).toFixed(2) + 'deg');
+          card.style.setProperty('--tilt-y', (normX * maxTilt).toFixed(2) + 'deg');
+        });
+      }, { passive: true });
+
+      card.addEventListener('pointerleave', resetTilt);
+      card.addEventListener('pointercancel', resetTilt);
+    });
+  }
+
+  // 11. Magnetic Button (CTA utama hero & paket unggulan)
+  if (canHover && !prefersReducedMotion) {
+    var magnetButtons = document.querySelectorAll('[data-magnetic]');
+    magnetButtons.forEach(function (btn) {
+      var rafId = 0;
+      var lastEv = null;
+
+      function resetMagnet() {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        btn.classList.remove('is-magnet-active');
+        btn.style.setProperty('--mag-x', '0px');
+        btn.style.setProperty('--mag-y', '0px');
+      }
+
+      btn.addEventListener('pointermove', function (ev) {
+        if (ev.pointerType !== 'mouse' || btn.disabled) return;
+        lastEv = ev;
+        btn.classList.add('is-magnet-active');
+        if (rafId) return;
+        rafId = window.requestAnimationFrame(function () {
+          rafId = 0;
+          if (!lastEv) return;
+          var rect = btn.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          var relX = Math.max(-1, Math.min(1, (lastEv.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)));
+          var relY = Math.max(-1, Math.min(1, (lastEv.clientY - (rect.top + rect.height / 2)) / (rect.height / 2)));
+          btn.style.setProperty('--mag-x', (relX * 8).toFixed(1) + 'px');
+          btn.style.setProperty('--mag-y', (relY * 6).toFixed(1) + 'px');
+        });
+      }, { passive: true });
+
+      btn.addEventListener('pointerleave', resetMagnet);
+      btn.addEventListener('pointercancel', resetMagnet);
+      btn.addEventListener('blur', resetMagnet);
+      btn.addEventListener('click', resetMagnet);
+    });
+  }
+
+  // 12. Custom Cursor (khusus desktop mouse, otomatis tersembunyi di input & slider Before/After)
+  if (canHover && !prefersReducedMotion) {
+    var cursorDot = document.createElement('div');
+    cursorDot.className = 'sf-cursor-dot';
+    cursorDot.setAttribute('aria-hidden', 'true');
+
+    var cursorRing = document.createElement('div');
+    cursorRing.className = 'sf-cursor-ring';
+    cursorRing.setAttribute('data-label', 'Lihat');
+    cursorRing.setAttribute('aria-hidden', 'true');
+
+    body.appendChild(cursorDot);
+    body.appendChild(cursorRing);
+
+    var cursorActive = false;
+    var targetX = -100;
+    var targetY = -100;
+    var ringX = -100;
+    var ringY = -100;
+    var cursorRafId = 0;
+
+    function updateCursorState(target) {
+      if (!target || !target.closest) return;
+      var nativeZone = target.closest('input:not([type="range"]), textarea, select, [contenteditable="true"], .ba-stage, .ba-range');
+      if (nativeZone) {
+        cursorDot.classList.add('is-hidden');
+        cursorRing.classList.add('is-hidden');
+        cursorRing.classList.remove('is-hover', 'is-portfolio');
+        return;
+      }
+
+      cursorDot.classList.remove('is-hidden');
+      cursorRing.classList.remove('is-hidden');
+
+      var portfolioZone = target.closest('.portfolio-trigger');
+      if (portfolioZone) {
+        cursorRing.classList.add('is-portfolio');
+        cursorRing.classList.remove('is-hover');
+        return;
+      }
+
+      cursorRing.classList.remove('is-portfolio');
+      var interactive = target.closest('a, button:not(:disabled), [role="tab"], summary');
+      cursorRing.classList.toggle('is-hover', Boolean(interactive));
+    }
+
+    function tickCursor() {
+      ringX += (targetX - ringX) * 0.16;
+      ringY += (targetY - ringY) * 0.16;
+      cursorRing.style.transform = 'translate3d(' + ringX.toFixed(1) + 'px,' + ringY.toFixed(1) + 'px,0) translate(-50%,-50%)';
+
+      if (Math.abs(targetX - ringX) > 0.15 || Math.abs(targetY - ringY) > 0.15) {
+        cursorRafId = window.requestAnimationFrame(tickCursor);
+      } else {
+        cursorRafId = 0;
+        ringX = targetX;
+        ringY = targetY;
+        cursorRing.style.transform = 'translate3d(' + ringX.toFixed(1) + 'px,' + ringY.toFixed(1) + 'px,0) translate(-50%,-50%)';
+      }
+    }
+
+    document.addEventListener('pointermove', function (ev) {
+      if (ev.pointerType !== 'mouse') return;
+      targetX = ev.clientX;
+      targetY = ev.clientY;
+
+      if (!cursorActive) {
+        cursorActive = true;
+        ringX = targetX;
+        ringY = targetY;
+        body.classList.add('has-custom-cursor');
+        cursorDot.classList.add('is-active');
+        cursorRing.classList.add('is-active');
+      }
+
+      cursorDot.style.transform = 'translate3d(' + targetX.toFixed(1) + 'px,' + targetY.toFixed(1) + 'px,0) translate(-50%,-50%)';
+      updateCursorState(ev.target);
+
+      if (!cursorRafId) {
+        cursorRafId = window.requestAnimationFrame(tickCursor);
+      }
+    }, { passive: true });
+
+    document.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' && cursorActive) {
+        cursorRing.classList.add('is-pressed');
+      }
+    });
+
+    document.addEventListener('pointerup', function () {
+      cursorRing.classList.remove('is-pressed');
+    });
+
+    root.addEventListener('mouseleave', function () {
+      cursorDot.classList.remove('is-active');
+      cursorRing.classList.remove('is-active');
+      cursorRing.classList.remove('is-pressed');
+      cursorActive = false;
+    });
+  }
+
+  // 13. Interactive Before / After comparison slider
   var baStage = document.getElementById('baStage');
   var baRange = document.getElementById('baRange');
   var baAfterImg = document.getElementById('baAfterImg');
@@ -143,7 +604,7 @@
     }
   }
 
-  // 7. Lightbox modal
+  // 14. Lightbox modal
   var lightboxModal = document.getElementById('lightboxModal');
   var lbImage = document.getElementById('lbImage');
   var lbTitle = document.getElementById('lightboxTitle');
@@ -155,14 +616,15 @@
   function openModal(el) {
     if (!el) return;
     el.hidden = false;
-    document.body.classList.add('modal-open');
+    body.classList.add('modal-open');
+    syncLenisLock();
   }
 
   function closeModal(el) {
     if (!el) return;
     el.hidden = true;
-    var anyOpen = document.querySelector('.modal:not([hidden])');
-    if (!anyOpen) document.body.classList.remove('modal-open');
+    if (!anyModalOpen()) body.classList.remove('modal-open');
+    syncLenisLock();
   }
 
   function renderLightbox(idx) {
@@ -196,14 +658,32 @@
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      document.querySelectorAll('.modal:not([hidden])').forEach(closeModal);
+      var openModals = document.querySelectorAll('.modal:not([hidden])');
+      if (openModals.length) {
+        openModals.forEach(closeModal);
+        return;
+      }
+
+      var openDropdown = dropdowns.find(function (dd) { return dd.classList.contains('is-open'); });
+      if (openDropdown) {
+        var ddToggle = openDropdown.querySelector('.nav-dropdown-toggle');
+        var hadFocus = openDropdown.contains(document.activeElement);
+        setDropdownOpen(openDropdown, false);
+        if (hadFocus && ddToggle) ddToggle.focus();
+        return;
+      }
+
+      if (navLinks && navLinks.classList.contains('is-open')) {
+        setMenuOpen(false);
+        if (menuToggle) menuToggle.focus();
+      }
     } else if (lightboxModal && !lightboxModal.hidden) {
       if (ev.key === 'ArrowLeft') renderLightbox(lbIndex - 1);
       if (ev.key === 'ArrowRight') renderLightbox(lbIndex + 1);
     }
   });
 
-  // 8. Booking modal & server-backed WhatsApp redirect
+  // 15. Booking modal & server-backed WhatsApp redirect
   var bookingModal = document.getElementById('bookingModal');
   var bookingForm = document.getElementById('bookingForm');
   var bookingSuccess = document.getElementById('bookingSuccess');
@@ -390,7 +870,7 @@
     });
   }
 
-  // 9. Order tracking form
+  // 16. Order tracking form
   var trackForm = document.getElementById('trackForm');
   var trackResult = document.getElementById('trackResult');
 
@@ -410,6 +890,7 @@
       trackResult.hidden = false;
       trackResult.classList.remove('is-error');
       trackResult.textContent = 'Memeriksa kode pesanan...';
+      syncLenisLayout();
 
       fetch('api/order.php?action=track&code=' + encodeURIComponent(code))
         .then(function (res) { return res.json(); })
@@ -418,6 +899,7 @@
           if (!json || !json.ok || !json.order) {
             trackResult.classList.add('is-error');
             trackResult.textContent = (json && json.message) || 'Pesanan tidak ditemukan.';
+            syncLenisLayout();
             return;
           }
           var o = json.order;
@@ -449,10 +931,12 @@
           if (o.admin_note) {
             trackResult.appendChild(makeEl('p', 'track-note', 'Catatan admin: ' + o.admin_note));
           }
+          syncLenisLayout();
         })
         .catch(function () {
           trackResult.classList.add('is-error');
           trackResult.textContent = 'Gagal terhubung ke server. Silakan coba kembali.';
+          syncLenisLayout();
         });
     });
   }
