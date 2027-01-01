@@ -130,6 +130,13 @@ html.lenis body {
 }
 
 /* ---------- AOS fade-up tuning (600ms) ---------- */
+/* Fail-safe: jangan pernah sembunyikan section sebelum JS mengaktifkan AOS */
+html:not(.sf-aos-on) [data-aos] {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+
 [data-aos^="fade"][data-aos="fade-up"]:not(.aos-animate) {
   transform: translate3d(0, 16px, 0);
 }
@@ -1996,6 +2003,12 @@ body.modal-open {
     --header-h-scrolled: 60px;
   }
 
+  .site-header.is-scrolled {
+    background-color: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
   .site-header.is-scrolled .nav-actions .icon-btn {
     width: 44px;
     height: 44px;
@@ -2027,12 +2040,14 @@ body.modal-open {
     box-shadow: var(--shadow-header);
     transform: translateY(-12px);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+    transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 160ms var(--ease-out);
   }
 
   .nav-links.is-open {
     opacity: 1;
+    visibility: visible;
     transform: translateY(0);
     pointer-events: auto;
   }
@@ -2095,12 +2110,30 @@ body.modal-open {
   }
 
   .hero {
+    min-height: 82vh;
     min-height: 82dvh;
     padding: 120px 0 64px;
   }
 
   .section {
     padding: 64px 0;
+  }
+
+  /* Mobile fail-safe: semua section & kartu selalu tampil (anti nyangkut opacity: 0) */
+  [data-aos] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .service-item,
+  .portfolio-card,
+  .package-card,
+  .steps-list li,
+  .testimonial-card {
+    opacity: 1 !important;
+    transform: none !important;
+    will-change: auto !important;
   }
 
   .services-grid,
