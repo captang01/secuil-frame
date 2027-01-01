@@ -80,6 +80,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aos@2.3.4/dist/aos.css">
   <link rel="stylesheet" href="assets/css/style.css">
   <script>
     (function () {
@@ -100,7 +101,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
         <span class="brand-wordmark"><?= e($brandName) ?></span>
       </a>
 
-      <nav class="nav-links" id="navLinks" aria-label="Navigasi utama">
+      <nav class="nav-links" id="navLinks" aria-label="Navigasi utama" data-lenis-prevent>
         <a href="#layanan">Layanan</a>
         <a href="#portofolio">Portofolio</a>
         <a href="#paket">Paket</a>
@@ -134,7 +135,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
           <h1><?= e($settings['hero_title']) ?></h1>
           <p class="hero-subtitle"><?= e($settings['hero_subtitle']) ?></p>
           <div class="hero-action">
-            <button type="button" class="btn btn-primary btn-lg" data-open-booking="1">
+            <button type="button" class="btn btn-primary btn-lg" data-open-booking="1" data-magnetic>
               <?= svg_icon('whatsapp', 'icon') ?>
               <span>Pesan sesi atau edit</span>
             </button>
@@ -144,7 +145,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
     </section>
 
     <?php if (!empty($services)): ?>
-    <section class="section" id="layanan">
+    <section class="section" id="layanan" data-aos="fade-up" data-aos-duration="600" data-aos-once="true">
       <div class="container">
         <div class="section-head">
           <h2>Layanan fotografi dan penyuntingan</h2>
@@ -168,7 +169,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
     <?php endif; ?>
 
     <?php if (!empty($portfolio)): ?>
-    <section class="section section-alt" id="portofolio">
+    <section class="section section-alt" id="portofolio" data-aos="fade-up" data-aos-duration="600" data-aos-once="true">
       <div class="container">
         <div class="section-head section-head-row">
           <div>
@@ -236,7 +237,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
     <?php endif; ?>
 
     <?php if (!empty($packages)): ?>
-    <section class="section" id="paket">
+    <section class="section" id="paket" data-aos="fade-up" data-aos-duration="600" data-aos-once="true">
       <div class="container">
         <div class="section-head section-head-row">
           <div>
@@ -283,7 +284,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
               </ul>
               <?php endif; ?>
 
-              <button type="button" class="btn <?= $isFeatured ? 'btn-primary' : 'btn-outline' ?> pkg-btn" data-open-booking="1" data-pkg-id="<?= (int)$pkg['id'] ?>" data-pkg-type="<?= e($pkg['service_type']) ?>">
+              <button type="button" class="btn <?= $isFeatured ? 'btn-primary' : 'btn-outline' ?> pkg-btn" data-open-booking="1" data-pkg-id="<?= (int)$pkg['id'] ?>" data-pkg-type="<?= e($pkg['service_type']) ?>"<?= $isFeatured ? ' data-magnetic' : '' ?>>
                 Pilih paket
               </button>
             </article>
@@ -293,7 +294,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
     </section>
     <?php endif; ?>
 
-    <section class="section section-alt" id="tentang">
+    <section class="section section-alt" id="tentang" data-aos="fade-up" data-aos-duration="600" data-aos-once="true">
       <div class="container about-split">
         <div class="about-copy">
           <h2><?= e($settings['about_title']) ?></h2>
@@ -328,7 +329,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
     </section>
 
     <?php if (!empty($testimonials)): ?>
-    <section class="section" id="testimoni">
+    <section class="section" id="testimoni" data-aos="fade-up" data-aos-duration="600" data-aos-once="true">
       <div class="container">
         <div class="section-head">
           <h2>Kata klien</h2>
@@ -358,7 +359,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
     </section>
     <?php endif; ?>
 
-    <section class="section section-alt" id="cek-pesanan">
+    <section class="section section-alt" id="cek-pesanan" data-aos="fade-up" data-aos-duration="600" data-aos-once="true">
       <div class="container track-wrap">
         <div class="track-copy">
           <h2>Cek status pesanan</h2>
@@ -438,7 +439,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
   <!-- Booking Modal -->
   <div class="modal" id="bookingModal" role="dialog" aria-modal="true" aria-labelledby="bookingTitle" hidden>
     <div class="modal-backdrop" data-close-modal="bookingModal"></div>
-    <div class="modal-panel">
+    <div class="modal-panel" data-lenis-prevent>
       <div class="modal-head">
         <div>
           <h2 id="bookingTitle">Formulir pemesanan</h2>
@@ -534,7 +535,7 @@ $jsComparisons = array_map(static fn(array $c): array => [
   <!-- Lightbox Modal -->
   <div class="modal modal-lightbox" id="lightboxModal" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle" hidden>
     <div class="modal-backdrop" data-close-modal="lightboxModal"></div>
-    <div class="lightbox-panel">
+    <div class="lightbox-panel" data-lenis-prevent>
       <button type="button" class="icon-btn lb-close" data-close-modal="lightboxModal" aria-label="Tutup pratinjau">
         <?= svg_icon('close', 'icon') ?>
       </button>
@@ -561,6 +562,10 @@ $jsComparisons = array_map(static fn(array $c): array => [
       comparisons: <?= json_encode($jsComparisons, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>
     };
   </script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/aos@2.3.4/dist/aos.js" defer></script>
   <script src="assets/js/main.js" defer></script>
 </body>
 </html>

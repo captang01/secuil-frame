@@ -19,8 +19,37 @@
   var canHover = Boolean(mqHover && mqHover.matches);
   var prefersReducedMotion = Boolean(mqReduced && mqReduced.matches);
 
+  var gsap = window.gsap || null;
+  var ScrollTrigger = window.ScrollTrigger || null;
+  var hasLenis = typeof window.Lenis === 'function' && !prefersReducedMotion;
+  var hasGsap = Boolean(gsap && ScrollTrigger && !prefersReducedMotion);
+  var hasAos = Boolean(window.AOS && typeof window.AOS.init === 'function' && !prefersReducedMotion);
+
   var lenis = null;
   var lenisRafId = 0;
+  var resizeTimer = 0;
+
+  var cardSelectors = [
+    '.service-item',
+    '.portfolio-card',
+    '.package-card',
+    '.steps-list li',
+    '.testimonial-card'
+  ];
+
+  if (hasGsap) {
+    gsap.registerPlugin(ScrollTrigger);
+    ScrollTrigger.config({ ignoreMobileResize: true });
+  }
+
+  function isMobileNow() {
+    return Boolean(mqMobile && mqMobile.matches);
+  }
+
+  function getHeaderOffset() {
+    var scrolledH = isMobileNow() ? 60 : 62;
+    return -(scrolledH + 20);
+  }
 
   function formatRupiah(amount) {
     var num = Math.max(0, Number(amount) || 0);
@@ -43,13 +72,6 @@
     } else {
       lenis.start();
     }
-  }
-
-  function syncLenisLayout() {
-    if (lenis && typeof lenis.resize === 'function') {
-      lenis.resize();
-    }
-    syncBackToTop(getScrollY());
   }
 
   // 1. Theme toggle (Light / Dark)
@@ -89,7 +111,109 @@
     syncBackToTop(scrollY);
   }
 
-  // 3. Dropdown Menu (Info)
+  // 3. GSAP ScrollTrigger helpers (kartu muncul bertahap)
+  function resetCardState(card) {
+    if (!card) return;
+    if (hasGsap) gsap.killTweensOf(card);
+    card.classList.remove('gsap-entering');
+    if (hasGsap) {
+      gsap.set(card, { clearProps: 'transform,opacity,willChange' });
+    }
+  }
+
+  function animateCardsIn(cards, isFilterSwap) {
+    if (!hasGsap) return;
+    var targets = Array.prototype.slice.call(cards).filter(function (el) {
+      return el && !el.hidden;
+    });
+    if (!targets.length) return;
+
+    var staggerSec = isMobileNow() ? 0.05 : 0.07;
+    var durationSec = isFilterSwap ? 0.34 : 0.48;
+    var fromY = isFilterSwap ? 12 : 20;
+
+    targets.forEach(function (el) {
+      el.dataset.gsapDone = '1';
+      el.classList.add('gsap-entering');
+    });
+
+    gsap.killTweensOf(targets);
+    gsap.fromTo(
+      targets,
+      { opacity: 0, y: fromY },
+      {
+        opacity: 1,
+        y: 0,
+        duration: durationSec,
+        ease: 'power3.out',
+        stagger: staggerSec,
+        onComplete: function () {
+          targets.forEach(function (el) {
+            el.classList.remove('gsap-entering');
+          });
+          gsap.set(targets, { clearProps: 'transform,opacity,willChange' });
+        }
+      }
+    );
+  }
+
+  function revealPassedCards() {
+    if (!hasGsap) return;
+    var threshold = window.innerHeight * 0.92;
+    cardSelectors.forEach(function (selector) {
+      var pending = Array.prototype.slice.call(document.querySelectorAll(selector)).filter(function (el) {
+        if (el.hidden || el.dataset.gsapDone === '1') return false;
+        return el.getBoundingClientRect().top <= threshold;
+      });
+      if (pending.length) animateCardsIn(pending, false);
+    });
+  }
+
+  function initCardAnimations() {
+    if (!hasGsap) return;
+    cardSelectors.forEach(function (selector) {
+      var visibleEls = Array.prototype.slice.call(document.querySelectorAll(selector)).filter(function (el) {
+        return !el.hidden;
+      });
+      if (!visibleEls.length) return;
+
+      gsap.set(visibleEls, { opacity: 0, y: 20 });
+
+      ScrollTrigger.batch(visibleEls, {
+        start: 'top 90%',
+        once: true,
+        interval: 0.08,
+        onEnter: function (batch) {
+          var pending = batch.filter(function (el) {
+            return !el.hidden && el.dataset.gsapDone !== '1';
+          });
+          if (pending.length) animateCardsIn(pending, false);
+        },
+        onEnterBack: function (batch) {
+          var pending = batch.filter(function (el) {
+            return !el.hidden && el.dataset.gsapDone !== '1';
+          });
+          if (pending.length) animateCardsIn(pending, false);
+        }
+      });
+    });
+  }
+
+  function syncLayout() {
+    if (lenis && typeof lenis.resize === 'function') {
+      lenis.resize();
+    }
+    if (hasGsap) {
+      ScrollTrigger.refresh();
+      revealPassedCards();
+    }
+    if (hasAos && typeof window.AOS.refresh === 'function') {
+      window.AOS.refresh();
+    }
+    syncBackToTop(getScrollY());
+  }
+
+  // 4. Dropdown Menu (Info)
   var dropdowns = Array.prototype.slice.call(document.querySelectorAll('[data-dropdown]'));
 
   function setDropdownOpen(dd, open) {
@@ -130,7 +254,7 @@
     if (!clickedInside) closeAllDropdowns(null);
   });
 
-  // 4. Mobile navigation drawer
+  // 5. Mobile navigation drawer
   function setMenuOpen(open) {
     if (!menuToggle || !navLinks) return;
     menuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -154,35 +278,51 @@
         }
       });
     });
-
-    window.addEventListener('resize', function () {
-      if (mqMobile && !mqMobile.matches && navLinks.classList.contains('is-open')) {
-        setMenuOpen(false);
-      }
-      syncLenisLayout();
-    }, { passive: true });
   }
 
-  // 5. Smooth Scrolling (Lenis via CDN + fallback native)
-  if (typeof window.Lenis === 'function' && !prefersReducedMotion) {
+  window.addEventListener('resize', function () {
+    if (navLinks && mqMobile && !mqMobile.matches && navLinks.classList.contains('is-open')) {
+      setMenuOpen(false);
+    }
+    if (lenis && typeof lenis.resize === 'function') {
+      lenis.resize();
+    }
+    syncBackToTop(getScrollY());
+
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(syncLayout, 150);
+  }, { passive: true });
+
+  // 6. Smooth Scrolling (Lenis disinkronkan ke gsap.ticker + fallback)
+  if (hasLenis) {
     lenis = new window.Lenis({
       duration: 1.05,
       easing: function (t) {
         return Math.min(1, 1.001 - Math.pow(2, -10 * t));
       },
       smoothWheel: true,
-      touchMultiplier: 1.2
+      touchMultiplier: 1.2,
+      autoRaf: false
     });
 
     lenis.on('scroll', function (ev) {
-      syncScrollUI(ev && typeof ev.scroll === 'number' ? ev.scroll : getScrollY());
+      var y = ev && typeof ev.scroll === 'number' ? ev.scroll : getScrollY();
+      syncScrollUI(y);
+      if (hasGsap) ScrollTrigger.update();
     });
 
-    function runLenisRaf(time) {
-      lenis.raf(time);
+    if (hasGsap) {
+      gsap.ticker.add(function (time) {
+        if (lenis) lenis.raf(time * 1000);
+      });
+      gsap.ticker.lagSmoothing(0);
+    } else {
+      function runLenisRaf(time) {
+        lenis.raf(time);
+        lenisRafId = window.requestAnimationFrame(runLenisRaf);
+      }
       lenisRafId = window.requestAnimationFrame(runLenisRaf);
     }
-    lenisRafId = window.requestAnimationFrame(runLenisRaf);
   } else {
     window.addEventListener('scroll', function () {
       syncScrollUI(getScrollY());
@@ -202,10 +342,10 @@
 
     ev.preventDefault();
     if (lenis) {
-      syncLenisLayout();
+      syncLayout();
       lenis.scrollTo(href === '#beranda' ? 0 : target, {
-        offset: href === '#beranda' ? 0 : -72,
-        duration: 1.0
+        offset: href === '#beranda' ? 0 : getHeaderOffset(),
+        duration: 0.95
       });
     } else {
       target.scrollIntoView({
@@ -221,7 +361,7 @@
   if (backToTop) {
     backToTop.addEventListener('click', function () {
       if (lenis) {
-        lenis.scrollTo(0, { duration: 1.0 });
+        lenis.scrollTo(0, { duration: 0.95 });
       } else {
         window.scrollTo({
           top: 0,
@@ -231,101 +371,63 @@
     });
   }
 
-  window.addEventListener('load', syncLenisLayout);
-
-  // 6. Scroll Reveal (progressive enhancement + aman terhadap filter tab)
-  var revealObserver = null;
-
-  function markRevealed(el) {
-    if (!el) return;
-    el.style.setProperty('--reveal-delay', '0ms');
-    el.classList.add('is-visible');
-    el.classList.add('is-revealed');
-    if (revealObserver) revealObserver.unobserve(el);
-  }
-
-  function revealVisibleCards(cards) {
-    if (!cards || !cards.length) return;
-    cards.forEach(function (card) {
-      if (!card.hidden && card.hasAttribute('data-sf-reveal')) {
-        markRevealed(card);
-      }
+  // 7. AOS fade-up (section fitur, 600ms) + GSAP ScrollTrigger init
+  if (hasAos) {
+    window.AOS.init({
+      duration: 600,
+      easing: 'ease-out-cubic',
+      once: true,
+      offset: 60,
+      anchorPlacement: 'top-bottom'
+    });
+  } else {
+    document.querySelectorAll('[data-aos]').forEach(function (el) {
+      el.classList.add('aos-animate');
     });
   }
 
-  if ('IntersectionObserver' in window && !prefersReducedMotion) {
-    var revealGroups = [
-      { selector: '.section-head', stagger: 0 },
-      { selector: '.service-item', stagger: 65, mod: 6 },
-      { selector: '.portfolio-card', stagger: 70, mod: 3 },
-      { selector: '.compare-block', stagger: 0 },
-      { selector: '.package-card', stagger: 75, mod: 3 },
-      { selector: '.about-copy', stagger: 0 },
-      { selector: '.steps-list li', stagger: 80, mod: 4 },
-      { selector: '.testimonial-card', stagger: 75, mod: 3 },
-      { selector: '.track-copy, .track-panel', stagger: 90, mod: 2 }
-    ];
-
-    var revealTargets = [];
-    revealGroups.forEach(function (group) {
-      var els = document.querySelectorAll(group.selector);
-      els.forEach(function (el, idx) {
-        el.setAttribute('data-sf-reveal', '1');
-        var delay = group.stagger ? ((group.mod ? idx % group.mod : idx) * group.stagger) : 0;
-        el.style.setProperty('--reveal-delay', delay + 'ms');
-        el.setAttribute('data-sf-delay', String(delay));
-        revealTargets.push(el);
-      });
-    });
-
-    if (revealTargets.length) {
-      root.classList.add('sf-anim-ready');
-      revealObserver = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          var el = entry.target;
-          var delay = Number(el.getAttribute('data-sf-delay') || 0);
-          el.classList.add('is-visible');
-          revealObserver.unobserve(el);
-          window.setTimeout(function () {
-            el.classList.add('is-revealed');
-            el.style.setProperty('--reveal-delay', '0ms');
-          }, delay + 620);
-        });
-      }, {
-        rootMargin: '0px 0px -8% 0px',
-        threshold: 0.08
-      });
-
-      revealTargets.forEach(function (el) {
-        revealObserver.observe(el);
-      });
-    }
+  initCardAnimations();
+  window.requestAnimationFrame(syncLayout);
+  window.addEventListener('load', syncLayout);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncLayout);
   }
 
-  // 7. Portfolio segmented filter
+  // 8. Portfolio segmented filter
   var portFilter = document.getElementById('portfolioFilter');
   var portCards = document.querySelectorAll('.portfolio-card');
   if (portFilter) {
     portFilter.addEventListener('click', function (ev) {
       var btn = ev.target.closest('[data-port-filter]');
-      if (!btn) return;
+      if (!btn || btn.classList.contains('is-active')) return;
       var filter = btn.getAttribute('data-port-filter');
       portFilter.querySelectorAll('[role="tab"]').forEach(function (tab) {
         var active = tab === btn;
         tab.classList.toggle('is-active', active);
         tab.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+
+      var toShow = [];
       portCards.forEach(function (card) {
         var match = filter === 'all' || card.getAttribute('data-type') === filter;
-        card.hidden = !match;
+        if (!match) {
+          resetCardState(card);
+          card.hidden = true;
+          return;
+        }
+        var wasHidden = card.hidden;
+        card.hidden = false;
+        if (wasHidden || card.dataset.gsapDone !== '1') {
+          toShow.push(card);
+        }
       });
-      revealVisibleCards(portCards);
-      syncLenisLayout();
+
+      if (toShow.length) animateCardsIn(toShow, true);
+      syncLayout();
     });
   }
 
-  // 8. Packages segmented filter + link jump from Services
+  // 9. Packages segmented filter + link jump from Services
   var pkgFilter = document.getElementById('packageFilter');
   var pkgCards = document.querySelectorAll('.package-card');
 
@@ -336,18 +438,30 @@
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+
+    var toShow = [];
     pkgCards.forEach(function (card) {
       var match = filter === 'all' || card.getAttribute('data-pkg-type') === filter;
-      card.hidden = !match;
+      if (!match) {
+        resetCardState(card);
+        card.hidden = true;
+        return;
+      }
+      var wasHidden = card.hidden;
+      card.hidden = false;
+      if (wasHidden || card.dataset.gsapDone !== '1') {
+        toShow.push(card);
+      }
     });
-    revealVisibleCards(pkgCards);
-    syncLenisLayout();
+
+    if (toShow.length) animateCardsIn(toShow, true);
+    syncLayout();
   }
 
   if (pkgFilter) {
     pkgFilter.addEventListener('click', function (ev) {
       var btn = ev.target.closest('[data-pkg-filter]');
-      if (!btn) return;
+      if (!btn || btn.classList.contains('is-active')) return;
       applyPkgFilter(btn.getAttribute('data-pkg-filter'));
     });
   }
@@ -358,7 +472,7 @@
     });
   });
 
-  // 9. Spotlight Card (desktop mouse)
+  // 10. Spotlight Card (desktop mouse)
   if (canHover) {
     var spotlightCards = document.querySelectorAll('.service-item, .package-card, .testimonial-card');
     spotlightCards.forEach(function (card) {
@@ -379,7 +493,7 @@
     });
   }
 
-  // 10. Tilt Card (hanya paket unggulan agar harga tetap nyaman dibaca)
+  // 11. Tilt Card (hanya paket unggulan agar harga tetap nyaman dibaca)
   if (canHover && !prefersReducedMotion) {
     var tiltCards = document.querySelectorAll('.package-card.is-featured');
     tiltCards.forEach(function (card) {
@@ -398,13 +512,13 @@
       }
 
       card.addEventListener('pointermove', function (ev) {
-        if (ev.pointerType !== 'mouse') return;
+        if (ev.pointerType !== 'mouse' || card.classList.contains('gsap-entering')) return;
         lastEv = ev;
         card.classList.add('is-tilting');
         if (rafId) return;
         rafId = window.requestAnimationFrame(function () {
           rafId = 0;
-          if (!lastEv) return;
+          if (!lastEv || card.classList.contains('gsap-entering')) return;
           var rect = card.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
           var normX = Math.max(-1, Math.min(1, (lastEv.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)));
@@ -419,7 +533,7 @@
     });
   }
 
-  // 11. Magnetic Button (CTA utama hero & paket unggulan)
+  // 12. Magnetic Button (CTA utama hero & paket unggulan)
   if (canHover && !prefersReducedMotion) {
     var magnetButtons = document.querySelectorAll('[data-magnetic]');
     magnetButtons.forEach(function (btn) {
@@ -460,7 +574,7 @@
     });
   }
 
-  // 12. Custom Cursor (khusus desktop mouse, otomatis tersembunyi di input & slider Before/After)
+  // 13. Custom Cursor (khusus desktop mouse, otomatis tersembunyi di input & slider Before/After)
   if (canHover && !prefersReducedMotion) {
     var cursorDot = document.createElement('div');
     cursorDot.className = 'sf-cursor-dot';
@@ -561,7 +675,7 @@
     });
   }
 
-  // 13. Interactive Before / After comparison slider
+  // 14. Interactive Before / After comparison slider
   var baStage = document.getElementById('baStage');
   var baRange = document.getElementById('baRange');
   var baAfterImg = document.getElementById('baAfterImg');
@@ -604,7 +718,7 @@
     }
   }
 
-  // 14. Lightbox modal
+  // 15. Lightbox modal
   var lightboxModal = document.getElementById('lightboxModal');
   var lbImage = document.getElementById('lbImage');
   var lbTitle = document.getElementById('lightboxTitle');
@@ -683,7 +797,7 @@
     }
   });
 
-  // 15. Booking modal & server-backed WhatsApp redirect
+  // 16. Booking modal & server-backed WhatsApp redirect
   var bookingModal = document.getElementById('bookingModal');
   var bookingForm = document.getElementById('bookingForm');
   var bookingSuccess = document.getElementById('bookingSuccess');
@@ -870,7 +984,7 @@
     });
   }
 
-  // 16. Order tracking form
+  // 17. Order tracking form
   var trackForm = document.getElementById('trackForm');
   var trackResult = document.getElementById('trackResult');
 
@@ -890,7 +1004,7 @@
       trackResult.hidden = false;
       trackResult.classList.remove('is-error');
       trackResult.textContent = 'Memeriksa kode pesanan...';
-      syncLenisLayout();
+      syncLayout();
 
       fetch('api/order.php?action=track&code=' + encodeURIComponent(code))
         .then(function (res) { return res.json(); })
@@ -899,7 +1013,7 @@
           if (!json || !json.ok || !json.order) {
             trackResult.classList.add('is-error');
             trackResult.textContent = (json && json.message) || 'Pesanan tidak ditemukan.';
-            syncLenisLayout();
+            syncLayout();
             return;
           }
           var o = json.order;
@@ -931,12 +1045,12 @@
           if (o.admin_note) {
             trackResult.appendChild(makeEl('p', 'track-note', 'Catatan admin: ' + o.admin_note));
           }
-          syncLenisLayout();
+          syncLayout();
         })
         .catch(function () {
           trackResult.classList.add('is-error');
           trackResult.textContent = 'Gagal terhubung ke server. Silakan coba kembali.';
-          syncLenisLayout();
+          syncLayout();
         });
     });
   }
