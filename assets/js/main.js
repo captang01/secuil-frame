@@ -21,13 +21,19 @@
 
   var gsap = window.gsap || null;
   var ScrollTrigger = window.ScrollTrigger || null;
-  var hasLenis = typeof window.Lenis === 'function' && !prefersReducedMotion;
-  var hasGsap = Boolean(gsap && ScrollTrigger && !prefersReducedMotion);
+  var hasLenis = typeof window.Lenis === 'function' && canHover && !prefersReducedMotion;
+  var hasGsap = Boolean(gsap && !prefersReducedMotion);
+  var hasScrollTrigger = Boolean(hasGsap && ScrollTrigger);
   var hasAos = Boolean(window.AOS && typeof window.AOS.init === 'function' && !prefersReducedMotion);
 
   var lenis = null;
   var lenisRafId = 0;
   var resizeTimer = 0;
+  var scrollRafId = 0;
+  var revealRafId = 0;
+  var revealObserver = null;
+  var cachedMaxScroll = 0;
+  var lastViewportW = window.innerWidth || 0;
 
   var cardSelectors = [
     '.service-item',
@@ -37,7 +43,7 @@
     '.testimonial-card'
   ];
 
-  if (hasGsap) {
+  if (hasScrollTrigger) {
     gsap.registerPlugin(ScrollTrigger);
     ScrollTrigger.config({ ignoreMobileResize: true });
   }
@@ -84,6 +90,10 @@
   }
 
   // 2. Sticky scrolled header + Back to Top progress ring
+  function updateScrollMetrics() {
+    cachedMaxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
+  }
+
   function syncHeader(scrollY) {
     if (!header) return;
     var y = typeof scrollY === 'number' ? scrollY : getScrollY();
@@ -100,8 +110,7 @@
     backToTop.setAttribute('tabindex', visible ? '0' : '-1');
 
     if (bttCircle) {
-      var maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
-      var progress = maxScroll > 0 ? Math.min(1, Math.max(0, y / maxScroll)) : 0;
+      var progress = cachedMaxScroll > 0 ? Math.min(1, Math.max(0, y / cachedMaxScroll)) : 0;
       bttCircle.style.strokeDashoffset = (bttCircumference * (1 - progress)).toFixed(2);
     }
   }
@@ -111,29 +120,58 @@
     syncBackToTop(scrollY);
   }
 
-  // 3. GSAP ScrollTrigger helpers (kartu muncul bertahap)
+  // 3. Scroll reveal helpers (aktif di desktop & HP, anti nyangkut opacity: 0)
+  function revealPassedAos() {
+    if (!hasAos) return;
+    var vh = window.innerHeight || root.clientHeight || 800;
+    var threshold = vh * 0.96;
+    document.querySelectorAll('[data-aos]:not(.aos-animate)').forEach(function (el) {
+      var rect = el.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top <= threshold) {
+        el.classList.add('aos-animate');
+      }
+    });
+  }
+
   function resetCardState(card) {
     if (!card) return;
     if (hasGsap) gsap.killTweensOf(card);
-    card.classList.remove('gsap-entering');
+    card.classList.remove('sf-reveal-pending', 'gsap-entering');
     if (hasGsap) {
       gsap.set(card, { clearProps: 'transform,opacity,willChange' });
     }
+    if (revealObserver) revealObserver.unobserve(card);
+  }
+
+  function markCardVisible(card) {
+    if (!card) return;
+    card.dataset.gsapDone = '1';
+    resetCardState(card);
   }
 
   function animateCardsIn(cards, isFilterSwap) {
-    if (!hasGsap) return;
     var targets = Array.prototype.slice.call(cards).filter(function (el) {
       return el && !el.hidden;
     });
     if (!targets.length) return;
 
-    var staggerSec = isMobileNow() ? 0.05 : 0.07;
-    var durationSec = isFilterSwap ? 0.34 : 0.48;
-    var fromY = isFilterSwap ? 12 : 20;
-
     targets.forEach(function (el) {
       el.dataset.gsapDone = '1';
+      el.classList.remove('sf-reveal-pending');
+      if (revealObserver) revealObserver.unobserve(el);
+    });
+
+    if (!hasGsap) {
+      targets.forEach(markCardVisible);
+      return;
+    }
+
+    var mobile = isMobileNow();
+    var staggerSec = mobile ? 0.05 : 0.06;
+    var durationSec = isFilterSwap ? 0.32 : (mobile ? 0.44 : 0.48);
+    var fromY = isFilterSwap ? 12 : (mobile ? 14 : 18);
+
+    targets.forEach(function (el) {
       el.classList.add('gsap-entering');
     });
 
@@ -147,6 +185,7 @@
         duration: durationSec,
         ease: 'power3.out',
         stagger: staggerSec,
+        overwrite: 'auto',
         onComplete: function () {
           targets.forEach(function (el) {
             el.classList.remove('gsap-entering');
@@ -158,55 +197,93 @@
   }
 
   function revealPassedCards() {
-    if (!hasGsap) return;
-    var threshold = window.innerHeight * 0.92;
+    revealPassedAos();
+    var vh = window.innerHeight || root.clientHeight || 800;
+    var threshold = vh * 0.96;
+
     cardSelectors.forEach(function (selector) {
-      var pending = Array.prototype.slice.call(document.querySelectorAll(selector)).filter(function (el) {
-        if (el.hidden || el.dataset.gsapDone === '1') return false;
-        return el.getBoundingClientRect().top <= threshold;
+      var inView = [];
+      document.querySelectorAll(selector).forEach(function (el) {
+        if (el.hidden) return;
+        if (!hasGsap) {
+          if (el.classList.contains('sf-reveal-pending')) markCardVisible(el);
+          return;
+        }
+        if (el.dataset.gsapDone === '1') {
+          el.classList.remove('sf-reveal-pending');
+          return;
+        }
+        var rect = el.getBoundingClientRect();
+        if (rect.bottom < 0) {
+          markCardVisible(el);
+        } else if (rect.top <= threshold) {
+          inView.push(el);
+        }
       });
-      if (pending.length) animateCardsIn(pending, false);
+      if (inView.length) animateCardsIn(inView, false);
+    });
+  }
+
+  function scheduleRevealCheck() {
+    if (revealRafId) return;
+    revealRafId = window.requestAnimationFrame(function () {
+      revealRafId = 0;
+      revealPassedCards();
     });
   }
 
   function initCardAnimations() {
-    if (!hasGsap) return;
+    if (!hasGsap || !('IntersectionObserver' in window)) return;
+
+    var vh = window.innerHeight || root.clientHeight || 800;
+    var threshold = vh * 0.95;
+    var pending = [];
+
     cardSelectors.forEach(function (selector) {
-      var visibleEls = Array.prototype.slice.call(document.querySelectorAll(selector)).filter(function (el) {
-        return !el.hidden;
-      });
-      if (!visibleEls.length) return;
-
-      gsap.set(visibleEls, { opacity: 0, y: 20 });
-
-      ScrollTrigger.batch(visibleEls, {
-        start: 'top 90%',
-        once: true,
-        interval: 0.08,
-        onEnter: function (batch) {
-          var pending = batch.filter(function (el) {
-            return !el.hidden && el.dataset.gsapDone !== '1';
-          });
-          if (pending.length) animateCardsIn(pending, false);
-        },
-        onEnterBack: function (batch) {
-          var pending = batch.filter(function (el) {
-            return !el.hidden && el.dataset.gsapDone !== '1';
-          });
-          if (pending.length) animateCardsIn(pending, false);
+      document.querySelectorAll(selector).forEach(function (el) {
+        if (el.hidden) return;
+        var rect = el.getBoundingClientRect();
+        if (rect.top <= threshold) {
+          markCardVisible(el);
+        } else {
+          el.classList.add('sf-reveal-pending');
+          pending.push(el);
         }
       });
+    });
+
+    if (!pending.length) return;
+
+    revealObserver = new window.IntersectionObserver(function (entries) {
+      var entering = [];
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var el = entry.target;
+        revealObserver.unobserve(el);
+        if (!el.hidden && el.dataset.gsapDone !== '1') {
+          entering.push(el);
+        }
+      });
+      if (entering.length) animateCardsIn(entering, false);
+    }, {
+      rootMargin: '0px 0px 24px 0px',
+      threshold: 0.01
+    });
+
+    pending.forEach(function (el) {
+      revealObserver.observe(el);
     });
   }
 
   function syncLayout() {
+    updateScrollMetrics();
     if (lenis && typeof lenis.resize === 'function') {
       lenis.resize();
     }
-    if (hasGsap) {
+    if (hasScrollTrigger) {
       ScrollTrigger.refresh();
-      revealPassedCards();
     }
+    revealPassedCards();
     if (hasAos && typeof window.AOS.refresh === 'function') {
       window.AOS.refresh();
     }
@@ -281,19 +358,32 @@
   }
 
   window.addEventListener('resize', function () {
+    var curW = window.innerWidth || 0;
+    var widthChanged = curW !== lastViewportW;
+    lastViewportW = curW;
+
     if (navLinks && mqMobile && !mqMobile.matches && navLinks.classList.contains('is-open')) {
       setMenuOpen(false);
     }
+
+    // Abaikan resize tinggi saja akibat address bar Chrome HP saat scroll
+    if (!widthChanged && isMobileNow()) {
+      updateScrollMetrics();
+      syncBackToTop(getScrollY());
+      return;
+    }
+
     if (lenis && typeof lenis.resize === 'function') {
       lenis.resize();
     }
+    updateScrollMetrics();
     syncBackToTop(getScrollY());
 
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(syncLayout, 150);
   }, { passive: true });
 
-  // 6. Smooth Scrolling (Lenis disinkronkan ke gsap.ticker + fallback)
+  // 6. Smooth Scrolling (Lenis khusus desktop mouse; HP pakai native scroll rAF)
   if (hasLenis) {
     lenis = new window.Lenis({
       duration: 1.05,
@@ -301,14 +391,14 @@
         return Math.min(1, 1.001 - Math.pow(2, -10 * t));
       },
       smoothWheel: true,
-      touchMultiplier: 1.2,
       autoRaf: false
     });
 
     lenis.on('scroll', function (ev) {
       var y = ev && typeof ev.scroll === 'number' ? ev.scroll : getScrollY();
       syncScrollUI(y);
-      if (hasGsap) ScrollTrigger.update();
+      scheduleRevealCheck();
+      if (hasScrollTrigger) ScrollTrigger.update();
     });
 
     if (hasGsap) {
@@ -323,12 +413,18 @@
       }
       lenisRafId = window.requestAnimationFrame(runLenisRaf);
     }
-  } else {
-    window.addEventListener('scroll', function () {
-      syncScrollUI(getScrollY());
-    }, { passive: true });
   }
 
+  window.addEventListener('scroll', function () {
+    if (scrollRafId) return;
+    scrollRafId = window.requestAnimationFrame(function () {
+      scrollRafId = 0;
+      syncScrollUI(getScrollY());
+      revealPassedCards();
+    });
+  }, { passive: true });
+
+  updateScrollMetrics();
   syncScrollUI(getScrollY());
 
   // Anchor navigation terhubung ke Lenis dengan offset sticky header
@@ -353,6 +449,7 @@
         block: 'start'
       });
     }
+    scheduleRevealCheck();
     if (window.history && window.history.pushState) {
       try { window.history.pushState(null, '', href); } catch (err) {}
     }
@@ -371,24 +468,39 @@
     });
   }
 
-  // 7. AOS fade-up (section fitur, 600ms) + GSAP ScrollTrigger init
+  // 7. AOS fade-up (section fitur, 600ms) + card reveal init
   if (hasAos) {
+    root.classList.add('sf-aos-on');
     window.AOS.init({
       duration: 600,
       easing: 'ease-out-cubic',
       once: true,
-      offset: 60,
+      offset: isMobileNow() ? 24 : 60,
       anchorPlacement: 'top-bottom'
     });
+    revealPassedAos();
   } else {
     document.querySelectorAll('[data-aos]').forEach(function (el) {
       el.classList.add('aos-animate');
     });
   }
 
+  updateScrollMetrics();
   initCardAnimations();
+
+  if ('ResizeObserver' in window && body) {
+    var bodyObserver = new window.ResizeObserver(function () {
+      updateScrollMetrics();
+      syncBackToTop(getScrollY());
+    });
+    bodyObserver.observe(body);
+  }
+
   window.requestAnimationFrame(syncLayout);
   window.addEventListener('load', syncLayout);
+  window.addEventListener('pageshow', syncLayout);
+  window.addEventListener('hashchange', scheduleRevealCheck);
+  window.setTimeout(revealPassedCards, 1400);
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(syncLayout);
   }
@@ -433,15 +545,22 @@
 
   function applyPkgFilter(filter) {
     if (!pkgFilter) return;
-    pkgFilter.querySelectorAll('[role="tab"]').forEach(function (tab) {
-      var active = tab.getAttribute('data-pkg-filter') === filter;
+    var targetFilter = filter || 'all';
+    var tabs = pkgFilter.querySelectorAll('[role="tab"]');
+    var hasTab = Array.prototype.some.call(tabs, function (tab) {
+      return tab.getAttribute('data-pkg-filter') === targetFilter;
+    });
+    if (!hasTab) targetFilter = 'all';
+
+    tabs.forEach(function (tab) {
+      var active = tab.getAttribute('data-pkg-filter') === targetFilter;
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
     var toShow = [];
     pkgCards.forEach(function (card) {
-      var match = filter === 'all' || card.getAttribute('data-pkg-type') === filter;
+      var match = targetFilter === 'all' || card.getAttribute('data-pkg-type') === targetFilter;
       if (!match) {
         resetCardState(card);
         card.hidden = true;
@@ -746,7 +865,11 @@
     if (!list.length) return;
     lbIndex = (idx + list.length) % list.length;
     var item = list[lbIndex];
-    lbImage.src = item.image;
+    if (item.image) {
+      lbImage.src = item.image;
+    } else {
+      lbImage.removeAttribute('src');
+    }
     lbImage.alt = item.title;
     lbTitle.textContent = item.title;
     lbDesc.textContent = item.caption || (item.category ? item.category : '');
